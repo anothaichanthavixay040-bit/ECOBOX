@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="lo">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ECOBOX — ຈຸດຮັບບັນຈຸພັນ · Packaging collection points</title>
+<style>
+  :root { color-scheme: light; --page: #f9f9f9; --surface: #fff; --ink: #191919; --ink-2: #666; --grid: #e7e7e7; --ring: rgba(11,11,11,.10);
+          --s-cardboard: #257de0; --s-tape: #f47230; --s-plastic: #00b894; --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d; }
+  @media (prefers-color-scheme: dark) {
+    :root { color-scheme: dark; --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --ring: rgba(255,255,255,.10);
+            --s-cardboard: #338ced; --s-tape: #e76624; --s-plastic: #00a888; }
+  }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 "Noto Sans Lao", system-ui, sans-serif; }
+  main { max-width: 860px; margin: auto; padding: 24px 16px 40px; display: grid; gap: 16px; }
+  h1 { margin: 0; font-size: 24px; } h2 { margin: 0 0 10px; font-size: 17px; }
+  .en { color: var(--ink-2); font-size: .9em; display: block; }
+  .card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 16px; }
+  .materials { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .materials .card { border-top: 4px solid var(--c); }
+  ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+  .machine { display: grid; gap: 8px; }
+  .machine + .machine { border-top: 1px solid var(--grid); padding-top: 12px; margin-top: 12px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+  a { color: inherit; }
+  footer { color: var(--ink-2); font-size: 13px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>ECOBOX</h1>
+    <span>ບໍ່ຖິ້ມບັນຈຸພັນ ເມື່ອມັນຍັງມີຊີວິດທີສອງໄດ້<span class="en">Don't throw packaging away when it can have a second life.</span></span>
+  </header>
+
+  <section class="card">
+    <h2>ວິທີໃຊ້ <span class="en">How to use</span></h2>
+    <ol>
+      <li>ເລືອກປະເພດວັດສະດຸຢູ່ໜ້າຈໍ <span class="en">Choose the material on the screen.</span></li>
+      <li>ໃສ່ໃນຊ່ອງທີ່ກົງກັນ <span class="en">Put it in the matching compartment.</span></li>
+      <li>ລໍຖ້າໜ້າຈໍຢືນຢັນ ແລະ ນ້ຳໜັກ <span class="en">Wait for the screen to confirm the weight.</span></li>
+    </ol>
+  </section>
+
+  <section class="materials" aria-label="Accepted materials">
+    <div class="card" style="--c:var(--s-cardboard)"><h2>ກ່ອງເຈ້ຍ <span class="en">Cardboard</span></h2>
+      ສະອາດ ແລະ ແຫ້ງ. ກ່ອງທີ່ຍັງດີ ບໍ່ຕ້ອງພັບ — ອາດນຳໃຊ້ຄືນໄດ້.
+      <span class="en">Clean and dry. Keep good boxes intact — they may be reused.</span></div>
+    <div class="card" style="--c:var(--s-plastic)"><h2>ພລາສຕິກຫໍ່ <span class="en">Plastic wrap</span></h2>
+      ສະອາດ, ແຫ້ງ, ບໍ່ມີເສດອາຫານ.
+      <span class="en">Clean, dry, no food residue.</span></div>
+    <div class="card" style="--c:var(--s-tape)"><h2>ເທບກາວ <span class="en">Tape</span></h2>
+      ແກະອອກຈາກກ່ອງ ແລ້ວໃສ່ແຍກຕ່າງຫາກ.
+      <span class="en">Peel it off the box and deposit it separately.</span></div>
+  </section>
+
+  <section class="card">
+    <h2>ຈຸດຕັ້ງເຄື່ອງ <span class="en">Locations</span></h2>
+    <div id="machines" aria-live="polite">ກຳລັງໂຫຼດ… <span class="en">Loading…</span></div>
+  </section>
+
+  <footer>
+    ເງື່ອນໄຂການຮັບ ກຳລັງຕົກລົງກັບຄູ່ຮ່ວມງານຣີໄຊເຄິນໃນທ້ອງຖິ່ນ.
+    <span class="en">Acceptance rules are still being agreed with local recycling partners.</span>
+    <p><a href="/dashboard">Staff login</a></p>
+  </footer>
+</main>
+
+<script>
+const MATERIALS = [["cardboard", "ກ່ອງເຈ້ຍ", "Cardboard"], ["plastic", "ພລາສຕິກຫໍ່", "Plastic wrap"], ["tape", "ເທບກາວ", "Tape"]];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const tag = (color, lo, en) => `<span><span class="dot" style="background:var(--${color})"></span>${lo} <span class="en" style="display:inline">${en}</span></span>`;
+// Same thresholds as the firmware (refuses at 95%) and the admin dashboard.
+const room = f => f == null ? tag("grid", "ບໍ່ມີຂໍ້ມູນ", "no data") : f >= 95 ? tag("critical", "ເຕັມ", "full")
+  : f >= 80 ? tag("warning", "ໃກ້ເຕັມ", "almost full") : tag("good", "ຫວ່າງ", "space");
+
+fetch("/api/machines", { headers: { Accept: "application/json" } })
+  .then(r => r.ok ? r.json() : Promise.reject())
+  .then(list => document.getElementById("machines").innerHTML = list.map(m => `<div class="machine">
+      <div><b>${esc(m.location)}</b> · ${esc(m.code)} ·
+        <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(m.location)}" target="_blank" rel="noopener">ແຜນທີ່ / Map</a></div>
+      <div class="tags">${m.online ? tag("good", "ເປີດໃຊ້ໄດ້", "online") : tag("critical", "ປິດຊົ່ວຄາວ", "offline")}
+        ${m.online ? MATERIALS.map(([k, lo, en]) => `<span>${lo}: ${room(m.compartments[k].fill)}</span>`).join("") : ""}</div>
+    </div>`).join("") || "ຍັງບໍ່ມີເຄື່ອງ <span class='en'>No machines yet.</span>")
+  .catch(() => document.getElementById("machines").innerHTML = "ໂຫຼດບໍ່ໄດ້ <span class='en'>Could not load machine status.</span>");
+</script>
+</body>
+</html>

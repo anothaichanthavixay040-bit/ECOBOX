@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ECOBOX — Admin Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,.10);
+    --s-cardboard: #257de0; --s-tape: #f47230; --s-plastic: #00b894;
+    --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d; --good-text: #006c10;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,.10);
+      --s-cardboard: #338ced; --s-tape: #e76624; --s-plastic: #00a888; --good-text: #53c556;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+           padding: 20px 24px 8px; }
+  header h1 { margin: 0; font-size: 20px; }
+  header .sub { color: var(--ink-2); }
+  header .sync { margin-left: auto; color: var(--ink-2); }
+  main { padding: 8px 24px 32px; display: grid; gap: 16px; max-width: 1280px; }
+  .card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 16px; overflow-x: auto; }
+  .card h2 { margin: 0 0 12px; font-size: 15px; }
+  .card h2 small { font-weight: 400; color: var(--ink-2); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .kpi .label { color: var(--ink-2); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .kpi .value { font-size: 26px; font-weight: 600; margin-top: 4px; }
+  .kpi .value small { font-size: 14px; font-weight: 400; color: var(--ink-2); }
+  .kpi .note { color: var(--ink-2); font-size: 12px; }
+  .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .row { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .row { grid-template-columns: 1fr; } }
+  .chart-box { position: relative; height: 280px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--grid); vertical-align: middle; }
+  th { color: var(--ink-2); font-weight: 500; font-size: 12px; }
+  td.num, th.num { text-align: right; }
+  .status { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .fill { display: grid; grid-template-columns: 80px minmax(80px, 1fr) 36px; align-items: center; gap: 6px; font-size: 12px; min-width: 220px; }
+  td.num, td:first-child { white-space: nowrap; }
+  .bar { height: 8px; background: var(--grid); border-radius: 4px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; border-radius: 4px; }
+  ul.alerts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  ul.alerts li { display: flex; gap: 8px; align-items: flex-start; }
+  .muted { color: var(--ink-2); }
+  form.inline { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; margin-bottom: 16px; }
+  form.inline label { display: grid; gap: 2px; font-size: 12px; color: var(--ink-2); }
+  input, select, button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis);
+                          border-radius: 6px; padding: 5px 8px; }
+  input[type=number] { width: 100px; }
+  button { cursor: pointer; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: progress; }
+  details summary { cursor: pointer; color: var(--ink-2); margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ECOBOX</h1>
+  <span class="sub">Admin dashboard · last 14 days</span>
+  <span class="sync" id="sync"></span>
+</header>
+
+<main>
+  <section class="kpis" id="kpis" aria-label="Key indicators"></section>
+
+  <div class="row">
+    <section class="card">
+      <h2>Collected per day <small>(kg, measured at the machine)</small></h2>
+      <div class="chart-box"><canvas id="daily" aria-label="Daily collected weight by material"></canvas></div>
+      <details><summary>Table view</summary><table id="daily-table"></table></details>
+    </section>
+    <section class="card">
+      <h2>Alerts</h2>
+      <ul class="alerts" id="alerts"></ul>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Machines</h2>
+    <table id="machines"></table>
+    <details><summary>Record box inspection (boxes checked for reuse)</summary>
+      <form class="inline" data-api="POST /api/inspections" style="margin-top:8px">
+        <label>Machine <select name="machine_id" id="f-machine-i" required></select></label>
+        <label>Boxes inspected <input name="boxes_inspected" type="number" min="0" step="1" required></label>
+        <label>Actually reused <input name="boxes_reused" type="number" min="0" step="1" required></label>
+        <button>Record inspection</button>
+      </form>
+    </details>
+    <p role="status" class="muted"></p>
+  </section>
+
+  <section class="card">
+    <h2>Partner transfers <small>— "transferred" is not "recycled" until the partner confirms</small></h2>
+    <form class="inline" data-api="POST /api/transfers">
+      <label>Machine <select name="machine_id" id="f-machine" required></select></label>
+      <label>Material <select name="material" id="f-material" required></select></label>
+      <label>Partner <select name="partner_id" id="f-partner" required></select></label>
+      <label>Weight (kg) <input name="weight_kg" type="number" step="0.001" min="0.001" required></label>
+      <label>Date <input name="transferred_at" id="f-date" type="date" required></label>
+      <button>Record transfer</button>
+    </form>
+    <details><summary>Partner not in the list? Add one</summary>
+      <form class="inline" data-api="POST /api/partners" style="margin-top:8px">
+        <label>Partner name <input name="name" required maxlength="255"></label>
+        <label>Contact <input name="contact" maxlength="255"></label>
+        <label>Accepts / notes <input name="acceptance_notes"></label>
+        <button>Add partner</button>
+      </form>
+    </details>
+    <p role="status" class="muted"></p>
+    <table id="transfers"></table>
+  </section>
+</main>
+
+<script>
+const MATERIALS = [ // fixed order = fixed color slot
+  { key: "cardboard", name: "Cardboard", color: "--s-cardboard" },
+  { key: "plastic",   name: "Plastic film", color: "--s-plastic" },
+  { key: "tape",      name: "Tape", color: "--s-tape" },
+];
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const kg = n => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+const ago = iso => { if (!iso) return "never"; const m = Math.round((Date.now() - new Date(iso)) / 60e3);
+  return m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+const sum = a => a.reduce((x, y) => x + y, 0);
+const pct = (a, b) => b ? Math.round(a / b * 100) + "%" : "—";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const level = f => f == null ? "grid" : f >= 95 ? "critical" : f >= 80 ? "warning" : "good";
+
+let chart;
+const fill = (id, rows, label) => { const el = document.getElementById(id), keep = el.value;
+  el.innerHTML = `<option value="">Choose…</option>` + rows.map(r => `<option value="${r.id}">${esc(label(r))}</option>`).join("");
+  el.value = keep; };
+
+function render(d) {
+  for (const id of ["f-machine", "f-machine-i"]) fill(id, d.machines, m => `${m.code} — ${m.location}`);
+  fill("f-partner", d.partners, p => p.name);
+
+  document.getElementById("sync").textContent = `Last sync ${ago(d.synced_at)}`;
+
+  // KPIs — measured vs verified kept separate (handover §10)
+  const { transferred_kg: transferred, confirmed_kg: confirmed } = d.transfer_totals;
+  const tiles = [
+    ...MATERIALS.map(m => ({ label: `<span class="swatch" style="background:var(${m.color})"></span>${m.name} collected`,
+                              value: `${kg(sum(d.daily[m.key]))} <small>kg</small>` })),
+    { label: "Collection sessions", value: d.sessions },
+    { label: "Boxes reused", value: `${d.boxes.reused} <small>/ ${d.boxes.inspected} inspected</small>`,
+      note: `Reuse rate ${pct(d.boxes.reused, d.boxes.inspected)}` },
+    { label: "Transferred to partners", value: `${kg(transferred)} <small>kg</small>`,
+      note: `Verified recycled ${kg(confirmed)} kg (${pct(confirmed, transferred)})` },
+  ];
+  document.getElementById("kpis").innerHTML = tiles.map(t =>
+    `<div class="card kpi"><div class="label">${t.label}</div><div class="value">${t.value}</div>${t.note ? `<div class="note">${t.note}</div>` : ""}</div>`).join("");
+
+  // Daily stacked bar
+  const short = d.daily.dates.map(s => new Date(s).toLocaleDateString(undefined, { month: "short", day: "numeric" }));
+  // CDN can be unreachable at a venue: keep the rest of the page alive, table view still has the numbers.
+  if (!window.Chart) document.querySelector(".chart-box").innerHTML = `<p class="muted">Chart library offline — open “Table view”.</p>`;
+  else (chart?.destroy(), chart = new Chart(document.getElementById("daily"), {
+    type: "bar",
+    data: { labels: short, datasets: MATERIALS.map(m => ({
+      label: m.name, data: d.daily[m.key], backgroundColor: css(m.color),
+      borderColor: css("--surface"), borderWidth: { top: 2 }, borderRadius: 4, borderSkipped: "bottom",
+    })) },
+    options: {
+      maintainAspectRatio: false, animation: !chart, interaction: { mode: "index", intersect: false }, // animate first draw only
+      plugins: { legend: { position: "top", align: "start", labels: { color: css("--ink-2"), boxWidth: 10, boxHeight: 10, useBorderRadius: true, borderRadius: 3 } },
+                 tooltip: { callbacks: { label: c => `${c.dataset.label}: ${kg(c.parsed.y)} kg`,
+                   footer: items => `Total: ${kg(sum(items.map(i => i.parsed.y)))} kg` } } },
+      scales: {
+        x: { stacked: true, grid: { display: false }, border: { color: css("--axis") }, ticks: { color: css("--ink-2") } },
+        y: { stacked: true, grid: { color: css("--grid") }, border: { display: false }, ticks: { color: css("--ink-2") },
+             title: { display: true, text: "kg", color: css("--ink-2") } },
+      },
+    },
+  }));
+  document.getElementById("daily-table").innerHTML =
+    `<tr><th>Date</th>${MATERIALS.map(m => `<th class="num">${m.name} (kg)</th>`).join("")}</tr>` +
+    d.daily.dates.map((s, i) => `<tr><td>${s}</td>${MATERIALS.map(m => `<td class="num">${kg(d.daily[m.key][i])}</td>`).join("")}</tr>`).join("");
+
+  // Machines + fill levels
+  const statusTag = (lvl, text) => `<span class="status"><span class="dot" style="background:var(--${lvl})"></span>${text}</span>`;
+  document.getElementById("machines").innerHTML =
+    `<tr><th>Machine</th><th>Location</th><th>Status</th><th>Compartment fullness</th><th class="num">Awaiting pickup</th></tr>` +
+    d.machines.map(mc => `<tr>
+      <td><b>${esc(mc.code)}</b></td><td>${esc(mc.location)}</td>
+      <td>${statusTag(mc.online ? "good" : "critical", mc.online ? "Online" : "Offline")}<div class="muted">${ago(mc.last_seen)}</div></td>
+      <td>${MATERIALS.map(m => { const c = mc.compartments[m.key];
+        return `<div class="fill"><span>${m.name}</span><span class="bar"><span style="width:${c.fill ?? 0}%;background:var(--${level(c.fill)})"></span></span><span>${c.fill ?? "—"}${c.fill == null ? "" : "%"}</span></div>`; }).join("")}</td>
+      <td class="num">${MATERIALS.map(m => mc.compartments[m.key].kg == null ? "—" : `${kg(mc.compartments[m.key].kg)} kg`).join("<br>")}</td>
+    </tr>`).join("");
+
+  // Alerts derived from machine state
+  const alerts = [];
+  for (const mc of d.machines) {
+    if (!mc.online) alerts.push(["critical", "✕", `${mc.code} offline — last seen ${ago(mc.last_seen)}`]);
+    for (const m of MATERIALS) {
+      const f = mc.compartments[m.key].fill, l = level(f);
+      if (l === "warning" || l === "critical") alerts.push([l, l === "critical" ? "!" : "▲", `${mc.code} ${m.name} ${f}% full — ${l === "critical" ? "empty now" : "schedule pickup"}`]);
+    }
+  }
+  alerts.sort((a, b) => (a[0] === "critical" ? 0 : 1) - (b[0] === "critical" ? 0 : 1));
+  document.getElementById("alerts").innerHTML = alerts.length
+    ? alerts.map(([l, icon, text]) => `<li><span class="status" style="color:var(--${l});font-weight:700;width:14px">${icon}</span><span><b>${l === "critical" ? "Critical" : "Warning"}</b> · ${esc(text)}</span></li>`).join("")
+    : `<li class="muted">All machines OK.</li>`;
+
+  // Transfers
+  document.getElementById("transfers").innerHTML =
+    `<tr><th>Date</th><th>Machine</th><th>Partner</th><th>Material</th><th class="num">Weight</th><th>Status</th></tr>` +
+    d.transfers.map(t => `<tr><td>${t.date}</td><td>${esc(t.machine)}</td><td>${esc(t.partner)}</td>
+      <td>${MATERIALS.find(m => m.key === t.material).name}</td><td class="num">${kg(t.kg)} kg${t.confirmed_kg == null ? "" : `<div class="muted">${kg(t.confirmed_kg)} kg confirmed</div>`}</td>
+      <td>${t.status === "confirmed" ? statusTag("good", "Confirmed by partner") : statusTag("warning", "Awaiting confirmation") +
+        `<form class="inline" style="margin:6px 0 0" data-api="PATCH /api/transfers/${t.id}/confirm">
+           <input name="confirmed_kg" type="number" step="0.001" min="0" required placeholder="kg on receipt" aria-label="Confirmed kg for transfer ${t.id}">
+           <button>Confirm</button></form>`}</td></tr>`).join("");
+}
+
+const api = (method, url, body) => fetch(url, {
+    method, body: body && JSON.stringify(body), headers: { Accept: "application/json", "Content-Type": "application/json" },
+  }).then(async r => r.ok ? r.json() : Promise.reject(new Error(r.status === 401 ? "Not signed in — reload the page."
+    : (await r.json().catch(() => ({}))).message || `API error ${r.status}`)));
+
+// No fake fallback: an admin dashboard must never show made-up numbers. Demo data comes from `php artisan db:seed`.
+const load = () => api("GET", "/api/dashboard/summary").then(render);
+load().catch(e => { document.querySelector("main").innerHTML = location.protocol === "file:"
+  ? `<p class="card">This file needs the Laravel server. Run <code>php artisan serve</code> and open <a href="http://localhost:8000/dashboard">http://localhost:8000/dashboard</a>.</p>`
+  : `<p class="card">Could not load data: ${esc(e.message)}</p>`; });
+// Live view; skip while staff is typing, a re-render would wipe the transfer confirm inputs.
+// ponytail: 10 s polling, switch to SSE/websockets if many dashboards stay open.
+setInterval(() => document.activeElement?.closest("form") || load().catch(() => {}), 10e3);
+
+document.getElementById("f-material").innerHTML = `<option value="">Choose…</option>` + MATERIALS.map(m => `<option value="${m.key}">${m.name}</option>`).join("");
+const today = () => new Date().toLocaleDateString("sv"); // YYYY-MM-DD in local time
+Object.assign(document.getElementById("f-date"), { value: today(), max: today() });
+
+// Every staff form: <form data-api="METHOD /url">, fields sent as JSON, then the page reloads its data.
+document.addEventListener("submit", async e => {
+  const form = e.target.closest("form[data-api]");
+  if (!form) return;
+  e.preventDefault();
+  const [method, url] = form.dataset.api.split(" "), button = form.querySelector("button"), msg = form.closest(".card").querySelector("[role=status]");
+  const body = Object.fromEntries([...new FormData(form)].filter(([, v]) => v !== ""));
+  button.disabled = true; // no double submit
+  try {
+    await api(method, url, body);
+    form.reset();
+    document.getElementById("f-date").value = today();
+    msg.textContent = `Saved ${new Date().toLocaleTimeString()}.`;
+    await load();
+  } catch (err) {
+    msg.textContent = `Not saved: ${err.message}`;
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
