@@ -6,10 +6,10 @@
 <title>ECOBOX — ຈຸດຮັບບັນຈຸພັນ · Packaging collection points</title>
 <style>
   :root { color-scheme: light; --page: #f9f9f9; --surface: #fff; --ink: #191919; --ink-2: #666; --grid: #e7e7e7; --ring: rgba(11,11,11,.10);
-          --s-cardboard: #257de0; --s-tape: #f47230; --s-plastic: #00b894; --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d; }
+          --s-aluminium-can: #c47b24; --s-plastic-bottle: #168d72; --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d; }
   @media (prefers-color-scheme: dark) {
     :root { color-scheme: dark; --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --ring: rgba(255,255,255,.10);
-            --s-cardboard: #338ced; --s-tape: #e76624; --s-plastic: #00a888; }
+            --s-aluminium-can: #e0a34f; --s-plastic-bottle: #39b99a; }
   }
   body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 "Noto Sans Lao", system-ui, sans-serif; }
   main { max-width: 860px; margin: auto; padding: 24px 16px 40px; display: grid; gap: 16px; }
@@ -44,15 +44,12 @@
   </section>
 
   <section class="materials" aria-label="Accepted materials">
-    <div class="card" style="--c:var(--s-cardboard)"><h2>ກ່ອງເຈ້ຍ <span class="en">Cardboard</span></h2>
-      ສະອາດ ແລະ ແຫ້ງ. ກ່ອງທີ່ຍັງດີ ບໍ່ຕ້ອງພັບ — ອາດນຳໃຊ້ຄືນໄດ້.
-      <span class="en">Clean and dry. Keep good boxes intact — they may be reused.</span></div>
-    <div class="card" style="--c:var(--s-plastic)"><h2>ພລາສຕິກຫໍ່ <span class="en">Plastic wrap</span></h2>
-      ສະອາດ, ແຫ້ງ, ບໍ່ມີເສດອາຫານ.
-      <span class="en">Clean, dry, no food residue.</span></div>
-    <div class="card" style="--c:var(--s-tape)"><h2>ເທບກາວ <span class="en">Tape</span></h2>
-      ແກະອອກຈາກກ່ອງ ແລ້ວໃສ່ແຍກຕ່າງຫາກ.
-      <span class="en">Peel it off the box and deposit it separately.</span></div>
+    <div class="card" style="--c:var(--s-aluminium-can)"><h2>ກະປ໋ອງອາລູມີນຽມ <span class="en">Aluminium can</span></h2>
+      ລ້າງໃຫ້ສະອາດ ແລະ ເທນ້ຳອອກໃຫ້ໝົດ.
+      <span class="en">Empty and rinse the can before recycling.</span></div>
+    <div class="card" style="--c:var(--s-plastic-bottle)"><h2>ຂວດພລາສຕິກ <span class="en">Plastic bottle</span></h2>
+      ລ້າງໃຫ້ສະອາດ ແລະ ເທນ້ຳອອກໃຫ້ໝົດ.
+      <span class="en">Empty and rinse the bottle before recycling.</span></div>
   </section>
 
   <section class="card">
@@ -68,7 +65,7 @@
 </main>
 
 <script>
-const MATERIALS = [["cardboard", "ກ່ອງເຈ້ຍ", "Cardboard"], ["plastic", "ພລາສຕິກຫໍ່", "Plastic wrap"], ["tape", "ເທບກາວ", "Tape"]];
+const MATERIALS = [["aluminium_can", "ກະປ໋ອງອາລູມີນຽມ", "Aluminium can", "aluminium-can"], ["plastic_bottle", "ຂວດພລາສຕິກ", "Plastic bottle", "plastic-bottle"]];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const tag = (color, lo, en) => `<span><span class="dot" style="background:var(--${color})"></span>${lo} <span class="en" style="display:inline">${en}</span></span>`;
 // Same thresholds as the firmware (refuses at 95%) and the admin dashboard.

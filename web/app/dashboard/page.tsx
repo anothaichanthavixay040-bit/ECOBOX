@@ -1,6 +1,7 @@
 "use client";
 import { Chart, registerables } from "chart.js";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import SiteHeader from "@/app/site-header";
 import { level, MATERIALS, type Machine, type MaterialKey } from "@/lib/materials";
 
 Chart.register(...registerables);
@@ -85,6 +86,47 @@ function AlertsToggle() {
       </button>
       {error && <span className="alerts-hint" role="alert">{error}</span>}
     </>
+  );
+}
+
+function CollectorApprovals() {
+  const [accounts, setAccounts] = useState<{ id: number; email: string; created_at: string }[]>([]);
+  const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const load = useCallback(() => api("GET", "/api/admin/collectors/pending")
+    .then((rows) => { setAccounts(rows); setError(""); }, (e) => setError(`Could not load collector requests: ${e.message}`)), []);
+  useEffect(() => { load(); }, [load]);
+
+  async function approve(id: number) {
+    setBusyId(id);
+    setError("");
+    try {
+      await api("PATCH", `/api/admin/collectors/${id}/approve`);
+      await load();
+    } catch (e) {
+      setError(`Approval was not saved: ${(e as Error).message}`);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <section className="card">
+      <h2>Collector access requests <small>Email-verified collectors need staff approval before pickup access.</small></h2>
+      {error && <p role="alert">{error}</p>}
+      {!accounts.length && !error ? <p className="muted">No verified collector requests are waiting.</p> : (
+        <ul className="approval-list">
+          {accounts.map((account) => (
+            <li key={account.id}>
+              <span><strong>{account.email}</strong><small>Requested {new Date(account.created_at).toLocaleDateString()}</small></span>
+              <button type="button" disabled={busyId === account.id} onClick={() => approve(account.id)}>
+                {busyId === account.id ? "Approving…" : "Approve collector"}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -211,14 +253,17 @@ export default function Dashboard() {
   }
 
   return (
-    <div lang="en" className="dash">
+    <>
+      <SiteHeader audience="staff" />
+      <div lang="en" className="dash">
       <header>
-        <h1>ECOBOX</h1>
-        <span className="sub">Staff dashboard, last 14 days</span>
+        <h1>Staff dashboard</h1>
+        <span className="sub">Stations and activity, last 14 days</span>
         <span className="sync" role="status">{error || `Last sync ${ago(d.synced_at)}`}</span>
         <AlertsToggle />
       </header>
       <main>
+        <CollectorApprovals />
         <section aria-labelledby="stations-h">
           <h2 id="stations-h" className="section-title">Stations <small>{busy ? `${busy} of ${stations.length} need a visit` : "All stations OK"}</small></h2>
           <ul className="boards">
@@ -351,6 +396,7 @@ export default function Dashboard() {
           </table>
         </section>
       </main>
-    </div>
+      </div>
+    </>
   );
 }

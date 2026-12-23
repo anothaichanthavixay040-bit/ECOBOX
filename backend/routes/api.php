@@ -7,7 +7,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
-$materials = ['cardboard', 'plastic', 'tape'];
+$materials = ['aluminium_can', 'plastic_bottle'];
 $material = 'required|in:'.implode(',', $materials);
 $f = fn ($v) => $v === null ? null : (float) $v; // MySQL decimals arrive as strings
 
@@ -42,7 +42,7 @@ Route::middleware(DeviceAuth::class)->group(function () use ($material) {
         $data = $r->validate([
             'event_id' => 'required|uuid',
             'collected_at' => 'nullable|date|before:+5 minutes', // buffered offline events keep their original time
-            'items' => 'required|array|min:1|max:3',
+            'items' => 'required|array|min:1|max:2',
             'items.*.material' => $material,
             'items.*.weight_kg' => 'required|numeric|gt:0|max:50', // ponytail: 50 kg sanity cap, tune to the real platform
         ]);
@@ -72,7 +72,7 @@ Route::middleware(DeviceAuth::class)->group(function () use ($material) {
 
     Route::post('/machines/readings', function (Request $r) use ($material) {
         $data = $r->validate([
-            'readings' => 'required|array|min:1|max:3',
+            'readings' => 'required|array|min:1|max:2',
             'readings.*.compartment' => $material.'|distinct',
             'readings.*.weight_kg' => 'required|numeric|min:0|max:200',
             'readings.*.fill_level' => 'required|integer|between:0,100',

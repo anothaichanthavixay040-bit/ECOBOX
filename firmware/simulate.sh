@@ -5,8 +5,8 @@
 # Token: cd api && npm run cli -- machine EB-SIM "Simulator"   (prints it once)
 set -euo pipefail
 TOKEN=${1:?device token required}; API=${2:-http://127.0.0.1:3001/api}; EVERY=${3:-5}; CARD=${4:-}; n=0
-MATS=(cardboard plastic tape); declare -A KG=([cardboard]=0 [plastic]=0 [tape]=0)
-declare -A CAP=([cardboard]=20 [plastic]=8 [tape]=3) # kg at 100% full
+MATS=(aluminium_can plastic_bottle); declare -A KG=([aluminium_can]=0 [plastic_bottle]=0)
+declare -A CAP=([aluminium_can]=20 [plastic_bottle]=8) # kg at 100% full
 declare -A FULL=() SHUT=() NOTHING=() # failed attempts since the last readings post, per slot
 
 post() { curl -sS -o /dev/null -w "%{http_code}" -X POST "$API/$1" -H "Authorization: Bearer $TOKEN" \
@@ -14,7 +14,7 @@ post() { curl -sS -o /dev/null -w "%{http_code}" -X POST "$API/$1" -H "Authoriza
 CLOSED="" # readings reply lists the slots staff closed; refuse those like the firmware
 
 while true; do
-  m=${MATS[RANDOM % 3]}
+  m=${MATS[RANDOM % 2]}
   # Firmware refuses deposits at >=95% full; restart the script to "empty" the bins.
   # Readings still go out when full, like the firmware: they are the heartbeat.
   if [[ $CLOSED == *"\"$m\""* ]]; then
@@ -24,7 +24,7 @@ while true; do
   elif awk -v a="${KG[$m]}" -v c="${CAP[$m]}" 'BEGIN { exit !(a/c >= .95) }'; then
     echo "$(date +%T) $m full, refused"; FULL[$m]=$(( ${FULL[$m]:-0} + 1 ))
   else
-    w=$(awk -v r=$RANDOM -v m="$m" 'BEGIN { max = m=="cardboard" ? 1.5 : m=="plastic" ? 0.4 : 0.08; printf "%.3f", 0.01 + r/32767*max }')
+    w=$(awk -v r=$RANDOM -v m="$m" 'BEGIN { max = m=="aluminium_can" ? 0.35 : 0.4; printf "%.3f", 0.01 + r/32767*max }')
     KG[$m]=$(awk -v a="${KG[$m]}" -v b="$w" 'BEGIN { printf "%.3f", a+b }')
     user=""; [[ -n $CARD && $((n++ % 2)) -eq 0 ]] && user="\"user_code\":\"$CARD\","
     code=$(post collections "{\"event_id\":\"$(cat /proc/sys/kernel/random/uuid)\",$user\"items\":[{\"material\":\"$m\",\"weight_kg\":$w}]}")

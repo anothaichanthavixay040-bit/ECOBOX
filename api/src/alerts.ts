@@ -4,7 +4,10 @@ import { MATERIALS, q } from './db.js';
 import { machineStatus } from './public.controller.js';
 
 const log = new Logger('Alerts');
-const NAME = { cardboard: 'ເຈ້ຍແກັດ', plastic: 'ຟິມພລາສຕິກ', tape: 'ເທບ' };
+const NAME: Record<(typeof MATERIALS)[number], string> = {
+  aluminium_can: 'ກະປ໋ອງອາລູມີນຽມ',
+  plastic_bottle: 'ຂວດພລາສຕິກ',
+};
 const WARN = 80, FULL = 95, EMPTIED = 50; // same 80/95 as the dashboard; below 50 = someone emptied it
 
 /** Send one message to the staff chat. Returns false to retry next minute. */
@@ -27,7 +30,10 @@ export async function push(text: string, endpoint?: string) {
   if (!publicKey || !privateKey) return;
   const [title, ...body] = text.split('\n');
   const payload = JSON.stringify({ title, body: body.join('\n') });
-  const subs = await q(`SELECT id, endpoint, p256dh, auth FROM push_subscriptions${endpoint ? ' WHERE endpoint = ?' : ''}`, [endpoint]);
+  const subs = await q(
+    `SELECT id, endpoint, p256dh, auth FROM push_subscriptions${endpoint ? ' WHERE endpoint = ?' : ''}`,
+    endpoint ? [endpoint] : [],
+  );
   await Promise.all(subs.map((s) =>
     sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload,
       { vapidDetails: { subject, publicKey, privateKey }, TTL: 3600, urgency: 'high', timeout: 10_000 })
@@ -45,7 +51,7 @@ export async function notify(text: string) {
 
 /**
  * Tell staff about NEW problems only: a machine went offline or came back, a bin passed 80% or 95%.
- * What was already sent is kept in machines.alerts ("offline:1,cardboard:2"), so restarts don't re-send.
+ * What was already sent is kept in machines.alerts, so restarts don't re-send.
  * A bin's level only goes up until it drops below 50%: a noisy sensor around 95% won't spam the chat.
  */
 export async function checkAlerts(send = notify) {

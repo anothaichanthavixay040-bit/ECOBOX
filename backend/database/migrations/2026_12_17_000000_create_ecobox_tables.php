@@ -8,8 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // Material streams are fixed (handover §3), so an enum column replaces the `materials` table.
-        $materials = ['cardboard', 'plastic', 'tape'];
+        $materials = ['aluminium_can', 'plastic_bottle'];
 
         Schema::create('machines', function (Blueprint $t) {
             $t->id();

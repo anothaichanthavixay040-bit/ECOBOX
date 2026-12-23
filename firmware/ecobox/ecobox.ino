@@ -19,24 +19,24 @@
 #include <time.h>
 #include "secrets.h"  // copy secrets.example.h -> secrets.h
 
-const char* MATERIAL[3] = {"cardboard", "plastic", "tape"};
-const char* LABEL[3]    = {"Cardboard", "Plastic film", "Tape"};
+const char* MATERIAL[2] = {"aluminium_can", "plastic_bottle"};
+const char* LABEL[2]    = {"Aluminium can", "Plastic bottle"};
 
 // ---- pins ----
-const int HX_DOUT[3] = {34, 35, 36};   // input-only pins are fine for DOUT
-const int HX_SCK[3]  = {25, 26, 27};
-const int US_TRIG[3] = {4, 16, 17};
-const int US_ECHO[3] = {18, 19, 23};   // via voltage divider
-const int BUTTON[3]  = {32, 33, 13};   // to GND, internal pull-up
+const int HX_DOUT[2] = {34, 35};   // input-only pins are fine for DOUT
+const int HX_SCK[2]  = {25, 26};
+const int US_TRIG[2] = {4, 16};
+const int US_ECHO[2] = {18, 19};   // via voltage divider
+const int BUTTON[2]  = {32, 33};   // to GND, internal pull-up
 // QR scanner: any UART module that sends the scanned text + CR/LF (e.g. GM65 / GM861 at 9600 8N1).
 // ponytail: scanner model is still an open decision (handover §18); only its TX -> our RX is wired.
 const int QR_RX = 39;                  // input-only pin is fine for RX
 
 // ---- calibration knobs (measure on the real rig; these are placeholders) ----
-long  OFFSET[3]   = {0, 0, 0};
-float SCALE[3]    = {21000.0, 21000.0, 21000.0};  // raw units per kg
-float EMPTY_CM[3] = {60, 40, 30};
-float FULL_CM[3]  = {10, 8, 8};
+long  OFFSET[2]   = {0, 0};
+float SCALE[2]    = {21000.0, 21000.0};  // raw units per kg
+float EMPTY_CM[2] = {60, 40};
+float FULL_CM[2]  = {10, 8};
 
 const float MIN_DEPOSIT_KG   = 0.02;   // below this = noise / nothing deposited
 const float STABLE_KG        = 0.01;   // two reads within this = settled
@@ -46,7 +46,7 @@ const unsigned long READINGS_EVERY_MS  = 60000;
 const unsigned long RETRY_EVERY_MS     = 10000;
 const unsigned long CARD_SESSION_MS    = 120000; // a scanned card stays on this long after the last scan/deposit
 
-HX711 scale[3];
+HX711 scale[2];
 LiquidCrystal_I2C lcd(0x27, 16, 2);
 
 // ponytail: offline queue lives in RAM, lost on power cycle; move to LittleFS/Preferences before a public pilot.
@@ -54,12 +54,12 @@ struct Event { char id[37]; char at[21]; int material; float kg; char user[32]; 
 Event queue[20];
 int queued = 0;
 
-int fillPct[3] = {0, 0, 0};
-bool closedByStaff[3] = {false, false, false};  // from the readings reply, refreshed every 60 s
+int fillPct[2] = {0, 0};
+bool closedByStaff[2] = {false, false};  // from the readings reply, refreshed every 60 s
 // Deposits that didn't happen, per slot, since the last readings post (collection reliability).
 enum Fail { FULL, CLOSED, NOTHING, LOST };
 const char* FAIL_NAME[4] = {"full", "closed", "nothing", "lost"};
-uint16_t failed[3][4] = {};
+uint16_t failed[2][4] = {};
 char card[32] = "";  // points-card code from the last scan, "" = guest
 unsigned long cardUntil = 0;
 
@@ -141,7 +141,7 @@ void flushQueue() {
 
 void sendReadings() {
   String body = "{\"readings\":[";
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 2; i++) {
     fillPct[i] = fillLevel(i);
     float kg = max(0.0f, weightKg(i, 3));
     body += String(i ? "," : "") + "{\"compartment\":\"" + MATERIAL[i] + "\",\"weight_kg\":" + String(kg, 3) +
@@ -150,16 +150,16 @@ void sendReadings() {
     body += "}}";
   }
   String reply;
-  // Reply is {"ok":true,"closed":["tape",...]}: material names only appear in that list.
+  // Reply is {"ok":true,"closed":["plastic_bottle",...]}: only closed slots are listed.
   if (post("/api/machines/readings", body + "]}", &reply) == 201) {
     memset(failed, 0, sizeof failed);  // counted on the server now
-    for (int i = 0; i < 3; i++) closedByStaff[i] = reply.indexOf(String("\"") + MATERIAL[i] + "\"") >= 0;
+    for (int i = 0; i < 2; i++) closedByStaff[i] = reply.indexOf(String("\"") + MATERIAL[i] + "\"") >= 0;
   }
 }
 
 // ------------------------------------------------------------------ deposit flow
 void idleScreen() {
-  show(queued ? "ECOBOX (sync..)" : card[0] ? "Card on! Select:" : "ECOBOX  select:", "1Box 2Film 3Tape");
+  show(queued ? "ECOBOX (sync..)" : card[0] ? "Card on! Select:" : "ECOBOX  select:", "1Can  2Bottle");
 }
 // The QR holds the card page URL (.../card/<code>); keep only the part after the last '/'.
 // Only base64url characters are kept, so the code can go into the JSON body as-is.
@@ -185,7 +185,7 @@ void deposit(int m) {
     failed[m][FULL]++; show(LABEL[m], "FULL - sorry!"); delay(3000); return;
   }
   float before = weightKg(m);
-  show(LABEL[m], m == 0 ? "Remove tape 1st" : "Place it inside");
+  show(LABEL[m], "Place it inside");
 
   unsigned long start = millis();
   float last = before;
@@ -216,7 +216,7 @@ void deposit(int m) {
 void calibrationMode() {
   show("CALIBRATION", "see Serial");
   for (;;) {
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < 2; i++)
       Serial.printf("[%s] raw=%ld  dist=%.1fcm   ", MATERIAL[i], scale[i].read_average(10), distanceCm(i));
     Serial.println();
     delay(500);
@@ -226,7 +226,7 @@ void calibrationMode() {
 void setup() {
   Serial.begin(115200);
   lcd.init(); lcd.backlight();
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 2; i++) {
     scale[i].begin(HX_DOUT[i], HX_SCK[i]);
     pinMode(US_TRIG[i], OUTPUT);
     pinMode(US_ECHO[i], INPUT);
@@ -248,7 +248,7 @@ void loop() {
   readCard();
   if (card[0] && (long)(millis() - cardUntil) > 0) { card[0] = 0; idleScreen(); }  // card session over: back to guest
 
-  for (int m = 0; m < 3; m++) {
+  for (int m = 0; m < 2; m++) {
     if (digitalRead(BUTTON[m]) == LOW) {
       delay(30);  // debounce
       if (digitalRead(BUTTON[m]) == LOW) { deposit(m); idleScreen(); }

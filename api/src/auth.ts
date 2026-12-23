@@ -1,4 +1,6 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException,
+} from '@nestjs/common';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { q } from './db.js';
 
@@ -10,9 +12,17 @@ export function hashPassword(password: string): string {
 }
 
 const DUMMY = hashPassword(randomBytes(8).toString('hex'));
-function verifyPassword(password: string, stored = DUMMY): boolean {
-  const [, salt, hash] = stored.split('$');
-  return timingSafeEqual(scryptSync(password, salt, 64), Buffer.from(hash, 'hex'));
+export function verifyPassword(password: string, stored = DUMMY): boolean {
+  const [scheme, salt, hash] = stored.split('$');
+  const valid = scheme === 'scrypt' && /^[a-f0-9]{32}$/.test(salt ?? '') && /^[a-f0-9]{128}$/.test(hash ?? '');
+  const fallback = DUMMY.split('$');
+  const actual = scryptSync(password, valid ? salt : fallback[1], 64);
+  const expected = Buffer.from(valid ? hash : fallback[2], 'hex');
+  return timingSafeEqual(actual, expected) && valid;
+}
+
+function sessionCookie(req: any): string | undefined {
+  return /(?:^|;\s*)ecobox_session=([^;]+)/.exec(req.headers.cookie ?? '')?.[1];
 }
 
 /** ESP32: `Authorization: Bearer <token>`. Every authed call doubles as a heartbeat. */
@@ -43,6 +53,34 @@ export class AdminGuard implements CanActivate {
       ctx.switchToHttp().getResponse().setHeader('WWW-Authenticate', 'Basic realm="ECOBOX"');
       throw new UnauthorizedException();
     }
+    return true;
+  }
+}
+
+/** Website accounts use an opaque, HTTP-only database session rather than browser Basic auth. */
+@Injectable()
+export class AccountGuard implements CanActivate {
+  async canActivate(ctx: ExecutionContext) {
+    const req = ctx.switchToHttp().getRequest();
+    const token = sessionCookie(req);
+    const [account] = token ? await q(
+      `SELECT a.id, a.email, a.role, a.user_id FROM account_sessions s
+       JOIN accounts a ON a.id = s.account_id
+       WHERE s.token_hash = ? AND s.expires_at > NOW() AND a.email_verified_at IS NOT NULL
+         AND (a.role = 'user' OR a.collector_approved_at IS NOT NULL)`,
+      [sha256(token)],
+    ) : [];
+    if (!account) throw new UnauthorizedException('Please sign in with a verified account.');
+    req.account = account;
+    return true;
+  }
+}
+
+@Injectable()
+export class CollectorGuard implements CanActivate {
+  canActivate(ctx: ExecutionContext) {
+    const req = ctx.switchToHttp().getRequest();
+    if (req.account?.role !== 'collector') throw new ForbiddenException('This action is for approved waste collectors.');
     return true;
   }
 }

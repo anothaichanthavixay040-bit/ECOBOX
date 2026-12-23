@@ -10,7 +10,7 @@
     color-scheme: light;
     --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
     --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,.10);
-    --s-cardboard: #257de0; --s-tape: #f47230; --s-plastic: #00b894;
+    --s-aluminium-can: #c47b24; --s-plastic-bottle: #168d72;
     --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d; --good-text: #006c10;
   }
   @media (prefers-color-scheme: dark) {
@@ -18,7 +18,7 @@
       color-scheme: dark;
       --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
       --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,.10);
-      --s-cardboard: #338ced; --s-tape: #e76624; --s-plastic: #00a888; --good-text: #53c556;
+      --s-aluminium-can: #e0a34f; --s-plastic-bottle: #39b99a; --good-text: #53c556;
     }
   }
   * { box-sizing: border-box; }
@@ -126,9 +126,8 @@
 
 <script>
 const MATERIALS = [ // fixed order = fixed color slot
-  { key: "cardboard", name: "Cardboard", color: "--s-cardboard" },
-  { key: "plastic",   name: "Plastic film", color: "--s-plastic" },
-  { key: "tape",      name: "Tape", color: "--s-tape" },
+  { key: "aluminium_can", name: "Aluminium can", color: "--s-aluminium-can" },
+  { key: "plastic_bottle", name: "Plastic bottle", color: "--s-plastic-bottle" },
 ];
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const kg = n => n.toLocaleString(undefined, { maximumFractionDigits: 2 });

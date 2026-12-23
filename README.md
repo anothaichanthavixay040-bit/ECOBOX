@@ -1,30 +1,57 @@
 # ECOBOX (development draft)
 
-- `api/`: NestJS 12 API (MariaDB/MySQL, port 3001)
+- `api/`: NestJS 12 API (SQLite for local development, port 3001)
 - `web/`: Next.js 16 public page + admin dashboard (port 3000, forwards `/api` to the API)
 - `firmware/ecobox/`: ESP32 station sketch. `firmware/simulate.sh` imitates a station when there's no hardware.
 - `backend/`: the old Laravel version, kept until the new stack is confirmed. It no longer matches the database schema.
 
 ## Run locally
 
-Database (once): `sh backend/database/create-dev-db.sh` creates the `ecobox` and `ecobox_test` databases and user (asks for sudo).
-
 ```sh
 cd api
-cp .env.example .env        # fill DB_PASSWORD and ECOBOX_ADMIN_PASSWORD
-npx npm@11 install          # system npm 9.2 crashes here ("edgesOut")
-npm run db:reset            # drops + recreates the tables, admin login, demo data
+cp .env.example .env        # set ECOBOX_ADMIN_PASSWORD if desired
+npm install
+npm run db:reset            # creates the local SQLite database and demo data
 npm run start:dev           # http://localhost:3001/api
 ```
 
 ```sh
 cd web
-npx npm@11 install
+npm install
 npm run dev                 # public page http://localhost:3000 · dashboard /dashboard
 ```
 
 The dashboard login is `admin@ecobox.test` with `ECOBOX_ADMIN_PASSWORD` from `api/.env`.
 Add another admin: `npm run cli -- admin you@example.com` (asks for the password).
+
+## Share public pages with ngrok
+
+The public share instance runs separately on port 3002. It hides login and private pages, rejects private API routes and write requests (except public points-card creation), and does not expose the API port directly.
+
+In PowerShell, from `web/`:
+
+```powershell
+$env:ECOBOX_PUBLIC_SHARE_MODE = "1"
+$env:ECOBOX_NEXT_DIST_DIR = ".next-public"
+npm run build
+npm run start -- -p 3002
+```
+
+In another PowerShell window, configure ngrok once with your token from the ngrok dashboard, then start the tunnel:
+
+```powershell
+$ngrok = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\ngrok.exe'
+& $ngrok config add-authtoken YOUR_AUTHTOKEN
+& $ngrok http 3002
+```
+
+Replace `YOUR_AUTHTOKEN` locally. Keep both processes running while sharing. Do not share the ngrok token.
+
+## User and collector accounts
+
+Open `/login` to register or sign in as a normal user or waste collector. Accounts require email verification; collector accounts also need approval from the staff dashboard. In local development, registration displays a one-time verification link in the browser. For production email, set `PUBLIC_APP_URL`, `RESEND_API_KEY`, and `MAIL_FROM` in `api/.env`.
+
+Normal users can view their points, station storage status, approximate station map, and sorting instructions. Approved collectors can see live station status and record completed pickups. Pickup recording does not remotely unlock the station; the current ESP32 hardware has no door-lock actuator.
 
 ## Demo without hardware
 
@@ -38,7 +65,7 @@ The bins fill until they refuse deposits at 95%, which triggers the dashboard al
 
 ## Connect a real ESP32
 
-1. `cd api && npm run cli -- machine EB-001 "NUOL Dongdok"` prints the device token (shown once).
+1. `cd api && npm run cli -- machine EB-001 "Landmark Vientain"` prints the device token (shown once).
 2. Copy `firmware/ecobox/secrets.example.h` to `secrets.h`, then fill in the Wi-Fi details, the laptop's LAN IP (port 3001) and the token.
 3. Install the Arduino libraries "HX711" (Bogdan Necula) and "LiquidCrystal I2C". Flash the sketch.
 4. Calibrate: hold button 1 at power-on and read the Serial output. Set `OFFSET`, `SCALE`, `EMPTY_CM` and `FULL_CM`.
@@ -88,10 +115,10 @@ The dashboard is also an installable app (PWA). Staff tap **Turn on alerts** in 
 | admin (Basic) | PATCH | `/api/machines/{id}/closed` | `{closed: [material]}`, the full list of closed slots. The station refuses those within a minute |
 | admin (Basic) | POST | `/api/inspections` | `{machine_id, boxes_inspected, boxes_reused}` |
 
-`material` is one of `cardboard`, `plastic` or `tape`. Invalid input returns 400 with a list of messages.
+`material` is one of `aluminium_can` or `plastic_bottle`. The demo stations are Landmark Vientain, Luangprabang nightmarket, Vientain train station, Thatluang park, and Vatai International Airport. Demo partners are SyncuLa ຮັບຊື້ເສດເຫຼືອຣີໄຊເຄີນ, pizaa Tropical, Pukham Cave, and Zero Watse Laos. Invalid input returns 400 with a list of messages.
 
 ## Test
 
 ```sh
-cd api && npm test          # e2e against the ecobox_test database
+cd api && npm test          # e2e against an isolated ecobox_test.sqlite file
 ```

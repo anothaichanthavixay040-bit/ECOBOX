@@ -7,7 +7,7 @@ import { POINTS_PER_KG } from './device.controller.js';
 /** Latest reading per machine/compartment. Shared by the admin summary and the public page. */
 export async function machineStatus() {
   const machines = await q(
-    `SELECT id, code, location, last_seen_at, closed_compartments, last_seen_at > NOW() - INTERVAL 5 MINUTE AS online
+    `SELECT id, code, location, latitude, longitude, last_seen_at, closed_compartments, last_seen_at > NOW() - INTERVAL 5 MINUTE AS online
      FROM machines ORDER BY code`, // devices send readings every 60 s
   );
   const latest = await q(
@@ -18,6 +18,8 @@ export async function machineStatus() {
     id: m.id,
     code: m.code,
     location: m.location,
+    latitude: m.latitude,
+    longitude: m.longitude,
     online: m.online === 1,
     last_seen: m.last_seen_at?.toISOString() ?? null,
     compartments: Object.fromEntries(MATERIALS.map((mat) => {

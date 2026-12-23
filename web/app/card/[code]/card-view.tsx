@@ -1,8 +1,8 @@
 "use client";
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
+import SiteHeader from "@/app/site-header";
 import { MATERIALS, type MaterialKey } from "@/lib/materials";
 
 type Card = {
@@ -25,13 +25,21 @@ export default function CardView() {
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then(setCard, (s) => setCard(s === 404 ? "missing" : "error"));
     // The QR holds this page's URL: a phone camera opens the card, the station scanner reads the code from it.
-    QRCode.toString(location.href, { type: "svg", margin: 1, color: { dark: "#221a12", light: "#fbf7ef" } }).then(setQr);
+    const palette = getComputedStyle(document.documentElement);
+    QRCode.toString(location.href, {
+      type: "svg",
+      margin: 1,
+      color: {
+        dark: palette.getPropertyValue("--forest").trim(),
+        light: palette.getPropertyValue("--ivory").trim(),
+      },
+    }).then(setQr);
   }, [code]);
 
   return (
     <div className="kraft">
+      <SiteHeader />
       <main className="public cardpage">
-        <Link href="/" className="home">ECOBOX</Link>
         {card === null && <p className="note" aria-live="polite">ກຳລັງໂຫຼດ…<span className="en">Loading your card…</span></p>}
         {card === "missing" && (
           <p className="note">ບໍ່ພົບບັດນີ້. ກວດລິ້ງອີກຄັ້ງ ຫຼື ຮັບບັດໃໝ່ຢູ່ໜ້າຫຼັກ.

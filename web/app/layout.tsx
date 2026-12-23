@@ -1,14 +1,12 @@
 import type { Metadata } from "next";
-import { Big_Shoulders_Stencil, Noto_Sans_Lao_Looped } from "next/font/google";
+import { Noto_Sans_Lao_Looped } from "next/font/google";
 import "./globals.css";
+import "leaflet/dist/leaflet.css";
 
-// next/font downloads at build time and serves the files itself: still works if the venue is offline.
-// Next has no metrics for this face, so it can't build a size-matched fallback; name condensed system faces instead.
-const stencil = Big_Shoulders_Stencil({
-  subsets: ["latin"], variable: "--font-stencil",
-  adjustFontFallback: false, fallback: ["Impact", "Arial Narrow", "sans-serif"],
+const laoFallback = Noto_Sans_Lao_Looped({
+  subsets: ["lao", "latin"],
+  variable: "--font-lao-fallback",
 });
-const lao = Noto_Sans_Lao_Looped({ subsets: ["lao", "latin"], variable: "--font-text" });
 
 export const metadata: Metadata = {
   title: "ECOBOX",
@@ -17,7 +15,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="lo" className={`${stencil.variable} ${lao.variable}`}>
+    <html lang="lo" className={laoFallback.variable}>
       <body>{children}</body>
     </html>
   );

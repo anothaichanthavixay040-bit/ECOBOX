@@ -18,7 +18,7 @@ const collectionSchema = z.object({
   items: z.array(z.object({
     material,
     weight_kg: z.number().gt(0).max(50), // ponytail: 50 kg sanity cap, tune to the real platform
-  })).min(1).max(3),
+  })).min(1).max(2),
   // Whatever the QR scanner read: the card URL or the bare code. Only the last path segment matters.
   user_code: z.string().max(200).transform((s) => s.trim().split('/').pop()!).optional(),
 });
@@ -29,7 +29,7 @@ const readingsSchema = z.object({
     weight_kg: z.number().min(0).max(200),
     fill_level: z.number().int().min(0).max(100),
     failed: z.object({ full: count, closed: count, nothing: count, lost: count }).partial().optional(),
-  })).min(1).max(3)
+  })).min(1).max(2)
     .refine((r) => new Set(r.map((x) => x.compartment)).size === r.length, 'compartments must be distinct'),
 });
 

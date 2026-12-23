@@ -23,7 +23,7 @@ const transferSchema = z.object({
     .transform((s) => new Date(/^\d{4}-\d\d-\d\d$/.test(s) ? `${s}T00:00` : s)) // <input type="date"> = local midnight, not UTC
     .refine((d) => !isNaN(+d) && +d <= Date.now(), 'must be a valid date, not in the future').optional(),
 });
-const closedSchema = z.object({ closed: z.array(z.enum(MATERIALS)).max(3) });
+const closedSchema = z.object({ closed: z.array(z.enum(MATERIALS)).max(2) });
 const pushSchema = z.object({ // what PushSubscription.toJSON() gives the browser
   endpoint: z.url({ protocol: /^https$/ }).max(500),
   keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }),
@@ -37,7 +37,8 @@ const inspectionSchema = z.object({
 
 /** Unknown machine_id / partner_id: the foreign key says no, we answer 400 instead of 500. */
 const fk = (e: any): never => {
-  if (e.code === 'ER_NO_REFERENCED_ROW_2') throw new BadRequestException('machine_id or partner_id does not exist');
+  if (e.code === 'ER_NO_REFERENCED_ROW_2' || e.errcode === 787)
+    throw new BadRequestException('machine_id or partner_id does not exist');
   throw e;
 };
 
@@ -85,6 +86,27 @@ export class AdminController {
       transfers,
       partners,
     };
+  }
+
+  @Get('admin/collectors/pending')
+  async pendingCollectors() {
+    return q(
+      `SELECT id, email, created_at FROM accounts
+       WHERE role = 'collector' AND email_verified_at IS NOT NULL AND collector_approved_at IS NULL
+       ORDER BY created_at`,
+    );
+  }
+
+  @Patch('admin/collectors/:id/approve')
+  async approveCollector(@Param('id', { schema: id }) accountId: number) {
+    const [account] = await q(
+      `SELECT id FROM accounts
+       WHERE id = ? AND role = 'collector' AND email_verified_at IS NOT NULL`,
+      [accountId],
+    );
+    if (!account) throw new NotFoundException('Verified collector account not found.');
+    await q('UPDATE accounts SET collector_approved_at = NOW() WHERE id = ?', [accountId]);
+    return { ok: true };
   }
 
   @Post('partners')
