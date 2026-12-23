@@ -38,8 +38,8 @@ float SCALE[2]    = {21000.0, 21000.0};  // raw units per kg
 float EMPTY_CM[2] = {60, 40};
 float FULL_CM[2]  = {10, 8};
 
-const float MIN_DEPOSIT_KG   = 0.02;   // below this = noise / nothing deposited
-const float STABLE_KG        = 0.01;   // two reads within this = settled
+const float MIN_DEPOSIT_KG   = 0.008;  // below this = noise / nothing. An empty can is ~13 g, a small PET bottle ~10 g: check on the real load cell
+const float STABLE_KG        = 0.005;  // two reads within this = settled (kept under MIN_DEPOSIT_KG)
 const int   FULL_BLOCK       = 95;     // % fill that refuses new deposits
 const unsigned long DEPOSIT_TIMEOUT_MS = 60000;
 const unsigned long READINGS_EVERY_MS  = 60000;

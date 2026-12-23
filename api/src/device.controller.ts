@@ -1,7 +1,7 @@
 import { Body, Controller, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { DeviceGuard } from './auth.js';
-import { db, MATERIALS, q } from './db.js';
+import { isUniqueViolation, MATERIALS, q, run, transaction } from './db.js';
 
 // ponytail: reward rule is still an open decision (handover §18); one constant until it's settled.
 export const POINTS_PER_KG = 10;
@@ -53,23 +53,21 @@ export class DeviceController {
     const [user] = body.user_code ? await q('SELECT id FROM users WHERE code = ?', [body.user_code]) : [];
     const points = user ? Math.round(body.items.reduce((s, i) => s + i.weight_kg, 0) * POINTS_PER_KG) : 0;
 
-    const conn = await db.getConnection();
     try {
-      await conn.beginTransaction();
-      const [c]: any = await conn.query('INSERT INTO collections SET ?',
-        [{ machine_id: machineId, user_id: user?.id ?? null, points, event_id: body.event_id, collected_at: body.collected_at ?? new Date() }]);
-      await conn.query('INSERT INTO collection_details (collection_id, material, weight_kg) VALUES ?',
-        [body.items.map((i) => [c.insertId, i.material, i.weight_kg])]);
-      await conn.commit();
-      return { id: c.insertId, card: !!user, points };
-    } catch (e: any) {
-      await conn.rollback();
-      if (e.code !== 'ER_DUP_ENTRY') throw e;
+      // One transaction: never a collection row without its items (a retry would then be acked as a duplicate).
+      const id = transaction(() => {
+        const c = run('INSERT INTO collections SET ?',
+          [{ machine_id: machineId, user_id: user?.id ?? null, points, event_id: body.event_id, collected_at: body.collected_at ?? new Date() }]);
+        run('INSERT INTO collection_details (collection_id, material, weight_kg) VALUES ?',
+          [body.items.map((i) => [c.insertId, i.material, i.weight_kg])]);
+        return c.insertId as number;
+      });
+      return { id, card: !!user, points };
+    } catch (e) {
+      if (!isUniqueViolation(e)) throw e;
       const [d] = await existing(); // the same retry raced us
       res.status(200);
       return { id: d.id, duplicate: true };
-    } finally {
-      conn.release();
     }
   }
 

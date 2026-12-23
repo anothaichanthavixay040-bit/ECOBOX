@@ -14,13 +14,12 @@ mkdirSync(dirname(dbPath), { recursive: true });
 const sqlite = new DatabaseSync(dbPath);
 sqlite.exec('PRAGMA foreign_keys = ON');
 
+// Timestamps are stored as UTC text ('YYYY-MM-DD HH:MM:SS'): CURRENT_TIMESTAMP, datetime('now') and
+// run() below all write UTC. Parse them as UTC, never as local time. Date-only strings stay strings.
 function normalizeRow(row: Record<string, unknown>) {
   for (const [key, value] of Object.entries(row)) {
-    if (typeof value === 'string' && key.match(/(_at|date)$|^at$|^date$|collected_at|transferred_at|confirmed_at|inspected_at|recorded_at|created_at|updated_at|last_seen_at/) &&
-      /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?/.test(value)) {
-      const date = new Date(value.includes('T') || value.includes(' ') ? value : `${value}T00:00:00`);
-      if (!Number.isNaN(date.getTime())) row[key] = date;
-    }
+    if ((key === 'at' || key.endsWith('_at')) && typeof value === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value))
+      row[key] = new Date(`${value.replace(' ', 'T')}Z`);
   }
   return row;
 }
@@ -31,7 +30,6 @@ function translateSql(sql: string, params: unknown[]) {
     .replace(/NOW\(\)\s*-\s*INTERVAL\s+(\d+)\s+MINUTE/gi,
       (_m, n) => `datetime('now', '-${n} minutes')`)
     .replace(/NOW\(\)/gi, "datetime('now')")
-    .replace(/DATE_FORMAT\(([^,]+),\s*'%Y-%m-%d'\)/gi, "strftime('%Y-%m-%d', $1)")
     .replace(/VALUES\(([^)]+)\)/gi, 'excluded.$1')
     .replace(/COALESCE\(SUM\(failed_(full|closed|nothing|lost)\),\s*0\)\s+(full|closed|nothing|lost)\b/gi,
       (_m, _field, alias) => `COALESCE(SUM(failed_${alias}), 0) AS "${alias}"`)
@@ -62,7 +60,8 @@ function translateSql(sql: string, params: unknown[]) {
   return { sql: text, params };
 }
 
-async function execute(sql: string, params: unknown[] = []) {
+/** Synchronous, so a transaction() body can't interleave with other requests' queries. */
+export function run(sql: string, params: unknown[] = []): any {
   const translated = translateSql(sql, params);
   const statement = sqlite.prepare(translated.sql);
   const values = translated.params.map((value): SQLInputValue =>
@@ -112,30 +111,31 @@ export function resetSqliteSchema() {
   sqlite.exec('PRAGMA foreign_keys = ON');
 }
 
-const connection = {
-  async query(sql: string, params: unknown[] = []) {
-    const result = await execute(sql, params);
-    return Array.isArray(result) ? [result] : [result];
-  },
-  async beginTransaction() {},
-  async commit() {},
-  async rollback() {},
-  release() {},
-};
-
 export const db = {
   async query(sql: string, params: unknown[] = []) {
-    const result = await execute(sql, params);
-    return Array.isArray(result) ? [result] : [result];
-  },
-  async getConnection() {
-    return connection;
+    return [run(sql, params)];
   },
   async end() {},
 };
 
+/** All-or-nothing. The body must be synchronous (use run()), so no other request's query lands inside it. */
+export function transaction<T>(body: () => T): T {
+  sqlite.exec('BEGIN');
+  try {
+    const result = body();
+    sqlite.exec('COMMIT');
+    return result;
+  } catch (e) {
+    sqlite.exec('ROLLBACK');
+    throw e;
+  }
+}
+
+/** SQLITE_CONSTRAINT_UNIQUE */
+export const isUniqueViolation = (e: unknown) => (e as { errcode?: number })?.errcode === 2067;
+
 export async function q<T = any>(sql: string, params: unknown[] = []): Promise<T[]> {
-  return await execute(sql, params) as T[];
+  return run(sql, params) as T[];
 }
 
 export async function insert(table: string, row: Record<string, unknown>): Promise<number> {

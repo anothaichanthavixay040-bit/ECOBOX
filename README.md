@@ -49,7 +49,7 @@ Replace `YOUR_AUTHTOKEN` locally. Keep both processes running while sharing. Do 
 
 ## User and collector accounts
 
-Open `/login` to register or sign in as a normal user or waste collector. Accounts require email verification; collector accounts also need approval from the staff dashboard. In local development, registration displays a one-time verification link in the browser. For production email, set `PUBLIC_APP_URL`, `RESEND_API_KEY`, and `MAIL_FROM` in `api/.env`.
+Open `/login` to register or sign in as a normal user or waste collector. Accounts require email verification; collector accounts also need approval from the staff dashboard. In local development (no mail service set up), the verification link is printed in the API terminal instead of emailed. For production email, set `PUBLIC_APP_URL`, `RESEND_API_KEY`, and `MAIL_FROM` in `api/.env`.
 
 Normal users can view their points, station storage status, approximate station map, and sorting instructions. Approved collectors can see live station status and record completed pickups. Pickup recording does not remotely unlock the station; the current ESP32 hardware has no door-lock actuator.
 

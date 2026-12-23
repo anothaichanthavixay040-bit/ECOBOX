@@ -176,7 +176,7 @@ function DailyChart({ daily }: { daily: Summary["daily"] }) {
     const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
     const labels = daily.dates.map((s) => new Date(s + "T00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }));
     const datasets = MATERIALS.map((m) => ({
-      label: m.name, data: daily[m.key], backgroundColor: css(`--s-${m.key}`),
+      label: m.name, data: daily[m.key], backgroundColor: css(`--s-${m.key.replaceAll("_", "-")}`),
       borderColor: css("--surface"), borderWidth: { top: 2 }, borderRadius: 4, borderSkipped: "bottom" as const,
     }));
     if (chart.current) { // live refresh: update in place, no re-animation

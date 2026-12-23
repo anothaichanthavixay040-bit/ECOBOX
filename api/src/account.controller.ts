@@ -29,6 +29,8 @@ async function sendVerification(email: string, token: string) {
   if (!apiKey || !from) {
     if (process.env.NODE_ENV === 'production')
       throw new ServiceUnavailableException('Email verification is not configured. Set RESEND_API_KEY and MAIL_FROM.');
+    // No mail service in development: the link goes to the API log, never to the caller (who may not own the address).
+    console.log(`Verification link for ${email}: ${url}`);
     return url;
   }
 
@@ -47,6 +49,9 @@ async function sendVerification(email: string, token: string) {
   if (!response.ok) throw new ServiceUnavailableException(`Verification email could not be sent (mail service ${response.status}).`);
   return undefined;
 }
+
+/** The e2e test reads the link from the response; nobody else gets it. */
+const testLink = (url?: string) => (url && process.env.NODE_ENV === 'test' ? { verification_url: url } : {});
 
 function cookie(token: string, maxAge: number) {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
@@ -84,7 +89,15 @@ export class AccountController {
       expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000),
     });
 
-    const verificationUrl = await sendVerification(body.email, token);
+    let verificationUrl: string | undefined;
+    try {
+      verificationUrl = await sendVerification(body.email, token);
+    } catch (e) {
+      // Undo the sign-up, so trying again doesn't hit "An account already uses this email."
+      await q('DELETE FROM accounts WHERE id = ?', [accountId]); // its email_verifications go with it (ON DELETE CASCADE)
+      await q('DELETE FROM users WHERE id = ?', [userId]);
+      throw e;
+    }
     res.status(201);
     return {
       ok: true,
@@ -92,7 +105,7 @@ export class AccountController {
       message: body.role === 'collector'
         ? 'Check your email to verify the account. A staff administrator must also approve collector access.'
         : 'Check your email to verify your account.',
-      ...(verificationUrl && process.env.NODE_ENV !== 'production' ? { verification_url: verificationUrl } : {}),
+      ...testLink(verificationUrl),
     };
   }
 
@@ -113,7 +126,7 @@ export class AccountController {
     const verificationUrl = await sendVerification(email, token);
     return {
       ok: true,
-      ...(verificationUrl && process.env.NODE_ENV !== 'production' ? { verification_url: verificationUrl } : {}),
+      ...testLink(verificationUrl),
     };
   }
 

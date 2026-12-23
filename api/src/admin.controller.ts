@@ -52,10 +52,12 @@ export class AdminController {
       d.setDate(d.getDate() - 13 + i);
       return d.toLocaleDateString('sv'); // YYYY-MM-DD in local time
     });
-    const from = days[0];
+    const from = new Date(`${days[0]}T00:00:00`); // local midnight; run() stores it as UTC like every timestamp
+    // Timestamps are UTC text; shift them to local time before taking the calendar day.
+    const local = `'${-new Date().getTimezoneOffset()} minutes'`;
 
     const rows = await q(
-      `SELECT DATE_FORMAT(c.collected_at, '%Y-%m-%d') day, d.material, SUM(d.weight_kg) kg
+      `SELECT strftime('%Y-%m-%d', c.collected_at, ${local}) day, d.material, SUM(d.weight_kg) kg
        FROM collection_details d JOIN collections c ON c.id = d.collection_id
        WHERE c.collected_at >= ? GROUP BY day, d.material`, [from]);
     const daily = Object.fromEntries(MATERIALS.map((m) =>
@@ -67,7 +69,7 @@ export class AdminController {
       q('SELECT SUM(boxes_inspected) inspected, SUM(boxes_reused) reused FROM box_inspections WHERE inspected_at >= ?', [from]),
       q('SELECT SUM(weight_kg) sent, SUM(confirmed_kg) confirmed FROM transfers WHERE transferred_at >= ?', [from]),
       q('SELECT id, name FROM partners ORDER BY name'),
-      q(`SELECT t.id, DATE_FORMAT(t.transferred_at, '%Y-%m-%d') date, m.code machine, p.name partner,
+      q(`SELECT t.id, strftime('%Y-%m-%d', t.transferred_at, ${local}) date, m.code machine, p.name partner,
                 t.material, t.weight_kg kg, t.confirmed_kg, t.status
          FROM transfers t JOIN machines m ON m.id = t.machine_id JOIN partners p ON p.id = t.partner_id
          ORDER BY t.transferred_at DESC, t.id DESC LIMIT 20`),

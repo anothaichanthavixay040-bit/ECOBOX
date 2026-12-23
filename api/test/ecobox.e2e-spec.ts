@@ -5,7 +5,7 @@ import { AppModule, configure } from '../src/app.module.js';
 import { createECDH, randomBytes } from 'node:crypto';
 import { generateVAPIDKeys, sendNotification } from 'web-push';
 import { checkAlerts, push } from '../src/alerts.js';
-import { db, q } from '../src/db.js';
+import { db, q, run, transaction } from '../src/db.js';
 import { resetSchema, saveAdmin, saveMachine, seedDemo } from '../src/seed.js';
 
 vi.mock('web-push', async (real) => ({ ...(await real<object>()), sendNotification: vi.fn() })); // no real push service in tests
@@ -51,6 +51,7 @@ it('device deposit flows to the dashboard', async () => {
   expect(sum.sessions).toBe(1);
   expect(sum.failed_attempts).toEqual({ full: 2, closed: 0, nothing: 1, lost: 0 });
   expect(sum.machines[0]).toMatchObject({ online: true, compartments: { aluminium_can: { fill: 96, kg: 12.5 }, plastic_bottle: { fill: null } } });
+  expect(Math.abs(Date.parse(sum.machines[0].last_seen) - Date.now())).toBeLessThan(60_000); // stored UTC, read back as UTC
 
   // Public page: same status, no login, no internal ids.
   const pub = (await http().get('/api/machines').expect(200)).body[0];
@@ -66,6 +67,7 @@ it('device deposit flows to the dashboard', async () => {
   const tid = (await http().post('/api/transfers').set(auth).send({ ...transfer, transferred_at: today }).expect(201)).body.id;
   const totals = async () => (await http().get('/api/dashboard/summary').set(auth)).body.transfer_totals;
   expect(await totals()).toEqual({ transferred_kg: 10, confirmed_kg: 0 });
+  expect((await http().get('/api/dashboard/summary').set(auth)).body.transfers[0].date).toBe(today); // a day, not a timestamp
   await http().patch(`/api/transfers/${tid}/confirm`).set(auth).send({ confirmed_kg: '9.2' }).expect(200);
   await http().patch('/api/transfers/999/confirm').set(auth).send({ confirmed_kg: 1 }).expect(404);
   expect(await totals()).toEqual({ transferred_kg: 10, confirmed_kg: 9.2 });
@@ -84,6 +86,11 @@ it('device deposit flows to the dashboard', async () => {
   await http().post('/api/inspections').set(auth).send({ machine_id, boxes_inspected: 3, boxes_reused: 5 }).expect(400);
   await http().post('/api/inspections').set(auth).send({ machine_id, boxes_inspected: '5', boxes_reused: '3' }).expect(201);
   expect((await http().get('/api/dashboard/summary').set(auth)).body.boxes).toEqual({ inspected: 5, reused: 3 });
+});
+
+it('a failed transaction leaves nothing behind', async () => {
+  expect(() => transaction(() => { run("INSERT INTO partners (name) VALUES ('half-done')"); throw new Error('stop'); })).toThrow('stop');
+  expect((await q("SELECT COUNT(*) n FROM partners WHERE name = 'half-done'"))[0].n).toBe(0);
 });
 
 it('points card: scan, earn, see history; unknown card = guest', async () => {
